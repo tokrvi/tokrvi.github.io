@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>HTML Filkörare</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body, html {
+      width: 100%;
+      height: 100%;
+      background-color: #121212;
+      color: #e0e0e0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Verktygsfältet i toppen */
+    #toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background-color: #1e1e1e;
+      border-bottom: 1px solid #333;
+      gap: 8px;
+      z-index: 10;
+    }
+    #toolbar.hidden {
+      display: none;
+    }
+
+    .btn {
+      background-color: #2d2d2d;
+      color: #fff;
+      border: 1px solid #444;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:active {
+      background-color: #444;
+    }
+    .btn-primary {
+      background-color: #0a84ff;
+      border-color: #0a84ff;
+      font-weight: 600;
+    }
+
+    #file-info {
+      font-size: 13px;
+      color: #aaa;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    /* Flytande knapp för att ta fram menyn igen i helskärm */
+    #restore-btn {
+      position: fixed;
+      top: 8px;
+      right: 8px;
+      z-index: 9999;
+      background: rgba(30, 30, 30, 0.7);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 20px;
+      padding: 6px 10px;
+      font-size: 12px;
+      backdrop-filter: blur(4px);
+      display: none;
+      cursor: pointer;
+    }
+
+    /* Släpp-zonen */
+    #drop-zone {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin: 20px;
+      border: 2px dashed #444;
+      border-radius: 16px;
+      text-align: center;
+      padding: 24px;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    #drop-zone.dragover {
+      border-color: #0a84ff;
+      background-color: rgba(10, 132, 255, 0.1);
+    }
+    #drop-zone h2 {
+      font-size: 20px;
+      margin-bottom: 10px;
+      color: #fff;
+    }
+    #drop-zone p {
+      font-size: 14px;
+      color: #999;
+      line-height: 1.5;
+      max-width: 300px;
+    }
+
+    /* Själva körytan */
+    #preview-frame {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: none;
+      background-color: #fff;
+      display: none;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toolbar">
+    <button class="btn btn-primary" onclick="triggerFileSelect()">Öppna fil</button>
+    <span id="file-info">Ingen fil vald</span>
+    <button class="btn" id="reload-btn" onclick="reloadCode()" style="display:none;">Ladda om</button>
+    <button class="btn" id="fullscreen-btn" onclick="toggleToolbar(false)" style="display:none;">Dölj meny</button>
+  </div>
+
+  <button id="restore-btn" onclick="toggleToolbar(true)">Meny</button>
+
+  <div id="drop-zone" onclick="triggerFileSelect()">
+    <h2>Släpp HTML-fil här</h2>
+    <p>Dra och släpp en .html-fil från Filer-appen, eller tryck var som helst i rutan för att bläddra.</p>
+  </div>
+
+  <iframe id="preview-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe>
+
+  <input type="file" id="file-input" accept=".html,.htm,text/html">
+
+  <script>
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const previewFrame = document.getElementById('preview-frame');
+    const fileInfo = document.getElementById('file-info');
+    const reloadBtn = document.getElementById('reload-btn');
+    const fullscreenBtn = document.getElementById('fullscreen-btn');
+    const toolbar = document.getElementById('toolbar');
+    const restoreBtn = document.getElementById('restore-btn');
+
+    let currentHtmlContent = '';
+
+    function triggerFileSelect() {
+      fileInput.click();
+    }
+
+    // Hantera filval via knapp/tryck
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length > 0) {
+        loadFile(e.target.files[0]);
+      }
+    });
+
+    // Hantera Drag & Drop över hela fönstret så man inte missar rutan
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+      document.body.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }, false);
+    });
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropZone.addEventListener(eventName, () => {
+        dropZone.classList.add('dragover');
+      }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropZone.addEventListener(eventName, () => {
+        dropZone.classList.remove('dragover');
+      }, false);
+    });
+
+    document.body.addEventListener('drop', (e) => {
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        loadFile(files[0]);
+      }
+    });
+
+    function loadFile(file) {
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        currentHtmlContent = event.target.result;
+        fileInfo.textContent = file.name;
+        runCode(currentHtmlContent);
+      };
+      reader.readAsText(file);
+    }
+
+    function runCode(html) {
+      dropZone.style.display = 'none';
+      previewFrame.style.display = 'block';
+      reloadBtn.style.display = 'inline-block';
+      fullscreenBtn.style.display = 'inline-block';
+      
+      // Nollställ och kör in koden
+      previewFrame.srcdoc = '';
+      setTimeout(() => {
+        previewFrame.srcdoc = html;
+      }, 10);
+    }
+
+    function reloadCode() {
+      if (currentHtmlContent) {
+        runCode(currentHtmlContent);
+      }
+    }
+
+    function toggleToolbar(show) {
+      if (show) {
+        toolbar.classList.remove('hidden');
+        restoreBtn.style.display = 'none';
+      } else {
+        toolbar.classList.add('hidden');
+        restoreBtn.style.display = 'block';
+      }
+    }
+  </script>
+</body>
+</html>
